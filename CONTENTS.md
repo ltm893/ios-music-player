@@ -1,4 +1,4 @@
-# music-player-893 — contents
+# ios-music-player — contents
 
 Last updated: 2026-05-12
 
@@ -6,7 +6,7 @@ Quick index for humans and agents. Deep architecture and session notes live in *
 
 ## What this repo is
 
-iOS app **MusicPlayer893** (`com.dliv.MusicPlayer893`): play MP3s from the app Documents folder, optional **cloud download** via Cognito + presigned URLs against the private **dropbox-893** API. Client only — configure with **`dliv_outputs.json`** (gitignored); see **`dliv_outputs.example.json`**.
+iOS app **MusicPlayer893** (`com.dliv.MusicPlayer893`): play MP3s from the app Documents folder, optional **cloud download** via Cognito + presigned URLs against the private **aws-cdk-dropbox** API. Client only — configure with **`dliv_outputs.json`** (gitignored); see **`dliv_outputs.example.json`**.
 
 ## Repo layout
 
@@ -39,4 +39,4 @@ iOS app **MusicPlayer893** (`com.dliv.MusicPlayer893`): play MP3s from the app D
 
 ## Related repos
 
-See **CONTEXT.md** for the add-on family table (`cognito-s3-stack-893`, `dropbox-893`, etc.).
+See **CONTEXT.md** for the add-on family table (`aws-cdk-cognito-s3-base`, `aws-cdk-dropbox`, and this repo).

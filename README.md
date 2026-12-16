@@ -1,6 +1,6 @@
-# music-player-893
+# ios-music-player
 
-iOS music player for MP3s in your app Documents folder, with optional **cloud download** from a private S3-backed API (Cognito auth + presigned URLs). This repo is the client only — it expects outputs from a deployed **dropbox-style** stack (API Gateway + Cognito + bucket).
+iOS music player for MP3s in your app Documents folder, with optional **cloud download** from a private S3-backed API (Cognito auth + presigned URLs). This repo is the client only. It expects outputs from a deployed **aws-cdk-dropbox** stack (API Gateway + Cognito + bucket).
 
 ## Requirements
 
@@ -9,9 +9,11 @@ iOS music player for MP3s in your app Documents folder, with optional **cloud do
 
 ## Setup
 
-1. Copy the example config and fill in values from your deployment:
+1. Clone the repo and copy the example config. Fill in values from your deployment:
 
    ```bash
+   git clone https://github.com/ltm893/ios-music-player.git
+   cd ios-music-player
    cp dliv_outputs.example.json dliv_outputs.json
    cp dliv_outputs.example.json ios/MusicPlayer/MusicPlayer/dliv_outputs.json
    ```

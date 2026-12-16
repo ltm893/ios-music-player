@@ -1,28 +1,28 @@
-# CONTEXT.md — music-player-893
+# CONTEXT.md — ios-music-player
 # Read this first at the start of every session.
 # Last updated: 2026-05-05
 
 ## What this repo is
-Standalone iOS music player — add-on for cognito-s3-stack-893.
-Streams and downloads MP3s from a private S3 bucket via the dropbox-893 API.
-No CDK backend of its own — consumes dropbox-893's API directly.
+Standalone iOS music player — add-on for aws-cdk-cognito-s3-base.
+Streams and downloads MP3s from a private S3 bucket via the aws-cdk-dropbox API.
+No CDK backend of its own — consumes aws-cdk-dropbox's API directly.
 
 ## Status: ✅ Working on iPhone
 
 ## Part of the add-on family
 | Repo | Status | Description |
 |------|--------|-------------|
-| `cognito-s3-stack-893` | ✅ | Base: Cognito + S3 |
-| `dropbox-893` | ✅ Deployed + verified | Private file manager — provides the API |
-| `calendar-893` | ✅ Deployed + verified | Calendar CRUD |
-| `music-player-893` | ✅ Working | iOS music player — this repo |
+| `aws-cdk-cognito-s3-base` | ✅ | Base: Cognito + S3 |
+| `aws-cdk-dropbox` | ✅ Deployed + verified | Private file manager — provides the API |
+| `aws-cdk-calendar` | ✅ Deployed + verified | Calendar CRUD |
+| `ios-music-player` | ✅ Working | iOS music player — this repo |
 | `mileage-expense-tracker` | ✅ | MET iOS app |
 
 ## Architecture
 - Raw URLSession + Cognito SRP — no Amplify SDK
 - Reads dliv_outputs.json from app bundle (baked in at build time)
 - dliv_outputs.json matches dropbox_outputs.json schema
-- No CDK stack — uses dropbox-893 API Gateway directly
+- No CDK stack — uses the aws-cdk-dropbox API Gateway directly
 - Presigned download URLs: 12-hour expiry (covers full playback sessions)
 
 ## Deployment values (dliv_outputs.json)
@@ -61,11 +61,11 @@ Do **not** commit real endpoints or pool IDs in documentation. Copy **`dliv_outp
 `ios/MusicPlayer/MusicPlayer.xcodeproj`
 
 ## Old MusicPlayer project (deprecated)
-Previous prototype under `MusicPlayer/` elsewhere on disk — music-player-893 is the replacement.
+Previous prototype under `MusicPlayer/` elsewhere on disk — ios-music-player is the replacement.
 
 ## Structure
 ```
-music-player-893/
+ios-music-player/
 ├── ios/
 │   └── MusicPlayer/
 │       ├── Application-Info.plist   ← UIBackgroundModes audio, merged with generated plist
