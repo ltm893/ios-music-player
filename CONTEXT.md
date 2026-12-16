@@ -16,7 +16,7 @@ No CDK backend of its own — consumes dropbox-893's API directly.
 | `dropbox-893` | ✅ Deployed + verified | Private file manager — provides the API |
 | `calendar-893` | ✅ Deployed + verified | Calendar CRUD |
 | `music-player-893` | ✅ Working | iOS music player — this repo |
-| `mileage-expense-tracker-893` | ✅ | MET iOS app |
+| `mileage-expense-tracker` | ✅ | MET iOS app |
 
 ## Architecture
 - Raw URLSession + Cognito SRP — no Amplify SDK
