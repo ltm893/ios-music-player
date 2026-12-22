@@ -50,7 +50,8 @@ final class CarPlaySceneDelegate: NSObject, CPTemplateApplicationSceneDelegate {
         CarPlayNowPlayingItemRegistry.clear()
         let player = CarPlayPlayableContentAdapter.shared.player
         let tracks = player?.tracks ?? []
-        let library = LocalLibraryTree.build(from: tracks)
+        let order = player?.trackOrder ?? .empty
+        let library = LocalLibraryTree.build(from: tracks, order: order)
         let list = CarPlayListTemplates.rootListTemplate(library: library)
         // sync() in the completion block so indicators are applied after the
         // root template is live and all CPListItems are registered.

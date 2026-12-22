@@ -323,4 +323,158 @@ struct LocalLibraryTreeTests {
         #expect(root.folders.count == 1)
         #expect(root.folders[0].directTracks.count == 3)
     }
+
+    @Test("custom folder order overrides title sort")
+    func customFolderOrderOverridesTitleSort() {
+        let tracks = [makeTrack("Jazz/a.mp3"), makeTrack("Jazz/b.mp3"), makeTrack("Jazz/c.mp3")]
+        var order = LocalTrackOrder.empty
+        order.setOrder(["Jazz/c.mp3", "Jazz/a.mp3", "Jazz/b.mp3"], for: "Jazz")
+        let root = LocalLibraryTree.build(from: tracks, order: order)
+        #expect(root.folders[0].directTracks.map(\.title) == ["c", "a", "b"])
+    }
+}
+
+// MARK: - LocalLibraryStorage Tests
+
+@Suite("LocalLibraryStorage")
+struct LocalLibraryStorageTests {
+
+    private func makeTempDocuments() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalLibraryStorageTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test("resolves a nested relative path inside Documents")
+    func resolvesNestedPath() throws {
+        let docs = try makeTempDocuments()
+        defer { try? FileManager.default.removeItem(at: docs) }
+
+        let url = LocalLibraryStorage.resolvedURL(relativePath: "Jazz/Bebop/song.mp3", documentsURL: docs)
+        #expect(url?.path == docs.appendingPathComponent("Jazz/Bebop/song.mp3").path)
+    }
+
+    @Test("rejects empty path and parent traversal")
+    func rejectsUnsafePaths() throws {
+        let docs = try makeTempDocuments()
+        defer { try? FileManager.default.removeItem(at: docs) }
+
+        #expect(LocalLibraryStorage.resolvedURL(relativePath: "", documentsURL: docs) == nil)
+        #expect(LocalLibraryStorage.resolvedURL(relativePath: "/", documentsURL: docs) == nil)
+        #expect(LocalLibraryStorage.resolvedURL(relativePath: "..", documentsURL: docs) == nil)
+        #expect(LocalLibraryStorage.resolvedURL(relativePath: "Jazz/../secret.mp3", documentsURL: docs) == nil)
+        #expect(LocalLibraryStorage.resolvedURL(relativePath: "Jazz/./song.mp3", documentsURL: docs) == nil)
+    }
+
+    @Test("isInside matches a folder and its descendants")
+    func isInsideFolder() throws {
+        let docs = try makeTempDocuments()
+        defer { try? FileManager.default.removeItem(at: docs) }
+
+        let folder = docs.appendingPathComponent("Jazz", isDirectory: true)
+        let nested = docs.appendingPathComponent("Jazz/Bebop/song.mp3")
+        let sibling = docs.appendingPathComponent("Jazz2/song.mp3")
+        let rootFile = docs.appendingPathComponent("song.mp3")
+
+        #expect(LocalLibraryStorage.isInside(nested, folderURL: folder))
+        #expect(LocalLibraryStorage.isInside(folder, folderURL: folder))
+        #expect(!LocalLibraryStorage.isInside(sibling, folderURL: folder))
+        #expect(!LocalLibraryStorage.isInside(rootFile, folderURL: folder))
+        #expect(LocalLibraryStorage.isInside(rootFile, folderURL: docs))
+    }
+
+    @Test("pruneEmptyParents removes empty folders but keeps Documents")
+    func pruneEmptyParentsKeepsDocuments() throws {
+        let docs = try makeTempDocuments()
+        defer { try? FileManager.default.removeItem(at: docs) }
+
+        let nested = docs.appendingPathComponent("Jazz/Bebop", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let song = nested.appendingPathComponent("song.mp3")
+        try Data().write(to: song)
+        try FileManager.default.removeItem(at: song)
+
+        LocalLibraryStorage.pruneEmptyParents(of: song, documentsURL: docs)
+
+        #expect(!FileManager.default.fileExists(atPath: nested.path))
+        #expect(!FileManager.default.fileExists(atPath: docs.appendingPathComponent("Jazz").path))
+        #expect(FileManager.default.fileExists(atPath: docs.path))
+    }
+
+    @Test("pruneEmptyParents stops when a parent still has files")
+    func pruneStopsAtNonEmptyParent() throws {
+        let docs = try makeTempDocuments()
+        defer { try? FileManager.default.removeItem(at: docs) }
+
+        let jazz = docs.appendingPathComponent("Jazz", isDirectory: true)
+        let bebop = jazz.appendingPathComponent("Bebop", isDirectory: true)
+        try FileManager.default.createDirectory(at: bebop, withIntermediateDirectories: true)
+        try Data().write(to: jazz.appendingPathComponent("keep.mp3"))
+        let song = bebop.appendingPathComponent("song.mp3")
+        try Data().write(to: song)
+        try FileManager.default.removeItem(at: song)
+
+        LocalLibraryStorage.pruneEmptyParents(of: song, documentsURL: docs)
+
+        #expect(!FileManager.default.fileExists(atPath: bebop.path))
+        #expect(FileManager.default.fileExists(atPath: jazz.path))
+        #expect(FileManager.default.fileExists(atPath: jazz.appendingPathComponent("keep.mp3").path))
+    }
+}
+
+// MARK: - LocalTrackOrder Tests
+
+@Suite("LocalTrackOrder")
+struct LocalTrackOrderTests {
+
+    @Test("default order is title A to Z")
+    func defaultOrderIsTitleSort() {
+        let tracks = [makeTrack("Jazz/c.mp3"), makeTrack("Jazz/a.mp3"), makeTrack("Jazz/b.mp3")]
+        let ordered = LocalTrackOrder.empty.ordered(tracks, folder: "Jazz")
+        #expect(ordered.map(\.title) == ["a", "b", "c"])
+    }
+
+    @Test("saved order is applied and new tracks append by title")
+    func savedOrderThenNewTracks() {
+        let tracks = [
+            makeTrack("Jazz/c.mp3"),
+            makeTrack("Jazz/a.mp3"),
+            makeTrack("Jazz/b.mp3"),
+            makeTrack("Jazz/d.mp3")
+        ]
+        var order = LocalTrackOrder.empty
+        order.setOrder(["Jazz/c.mp3", "Jazz/a.mp3"], for: "Jazz")
+        let ordered = order.ordered(tracks, folder: "Jazz")
+        #expect(ordered.map(\.title) == ["c", "a", "b", "d"])
+    }
+
+    @Test("move reorders displayed paths")
+    func moveReordersDisplayedPaths() {
+        var order = LocalTrackOrder.empty
+        order.move(
+            folder: "Jazz",
+            displayedPaths: ["Jazz/a.mp3", "Jazz/b.mp3", "Jazz/c.mp3"],
+            from: IndexSet(integer: 0),
+            to: 3
+        )
+        #expect(order.paths(for: "Jazz") == ["Jazz/b.mp3", "Jazz/c.mp3", "Jazz/a.mp3"])
+    }
+
+    @Test("prune drops missing files and deleted folders")
+    func pruneAndRemoveFolder() {
+        var order = LocalTrackOrder.empty
+        order.setOrder(["Jazz/a.mp3", "Jazz/gone.mp3"], for: "Jazz")
+        order.setOrder(["Jazz/Bebop/x.mp3"], for: "Jazz/Bebop")
+        order.setOrder(["Rock/r.mp3"], for: "Rock")
+
+        order.prune(keeping: [makeTrack("Jazz/a.mp3"), makeTrack("Rock/r.mp3")])
+        #expect(order.paths(for: "Jazz") == ["Jazz/a.mp3"])
+        #expect(order.paths(for: "Jazz/Bebop").isEmpty)
+        #expect(order.paths(for: "Rock") == ["Rock/r.mp3"])
+
+        order.removeFolder("Jazz")
+        #expect(order.paths(for: "Jazz").isEmpty)
+        #expect(order.paths(for: "Rock") == ["Rock/r.mp3"])
+    }
 }

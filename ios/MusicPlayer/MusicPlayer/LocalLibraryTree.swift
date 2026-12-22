@@ -31,7 +31,7 @@ struct LocalLibraryRoot {
 
 enum LocalLibraryTree {
 
-    static func build(from tracks: [Track]) -> LocalLibraryRoot {
+    static func build(from tracks: [Track], order: LocalTrackOrder = .empty) -> LocalLibraryRoot {
         final class Node {
             let name: String
             let path: String
@@ -70,7 +70,7 @@ enum LocalLibraryTree {
                     id: child.path,
                     name: child.name,
                     path: child.path,
-                    directTracks: child.directTracks.sorted { $0.title < $1.title },
+                    directTracks: order.ordered(child.directTracks, folder: child.path),
                     children: flatten(child)
                 )
             }
@@ -78,7 +78,7 @@ enum LocalLibraryTree {
 
         return LocalLibraryRoot(
             folders: flatten(root),
-            rootTracks: root.directTracks.sorted { $0.title < $1.title }
+            rootTracks: order.ordered(root.directTracks, folder: "")
         )
     }
 }

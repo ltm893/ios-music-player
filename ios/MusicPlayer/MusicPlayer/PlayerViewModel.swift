@@ -17,6 +17,7 @@ class PlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     // MARK: - Published State
 
     @Published var tracks: [Track] = []
+    @Published var trackOrder: LocalTrackOrder = LocalTrackOrder.load()
     @Published var currentTrack: Track? = nil
     @Published var isPlaying: Bool = false
     @Published var isShuffled: Bool = false
@@ -231,6 +232,20 @@ class PlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
         tracks = found
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .map { Track(url: $0) }
+        trackOrder.prune(keeping: tracks)
+        trackOrder.save()
+        CarPlayPlayableContentAdapter.shared.reloadFromPlayer()
+    }
+
+    func tracks(inFolder folder: String) -> [Track] {
+        let folderTracks = tracks.filter { LocalTrackOrder.folderKey(for: $0) == folder }
+        return trackOrder.ordered(folderTracks, folder: folder)
+    }
+
+    func moveTracks(in folder: String, from source: IndexSet, to destination: Int) {
+        let displayed = tracks(inFolder: folder).map(\.relativePath)
+        trackOrder.move(folder: folder, displayedPaths: displayed, from: source, to: destination)
+        trackOrder.save()
         CarPlayPlayableContentAdapter.shared.reloadFromPlayer()
     }
 
@@ -255,22 +270,65 @@ class PlayerViewModel: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func deleteTrack(_ track: Track) {
-        if currentTrack == track { stop() }
-        try? FileManager.default.removeItem(at: track.url)
+        let url = track.url
+        guard LocalLibraryStorage.isInside(url, folderURL: documentsURL),
+              url.standardizedFileURL != documentsURL.standardizedFileURL else { return }
+
+        if currentTrack?.url.standardizedFileURL == url.standardizedFileURL {
+            stop()
+        } else {
+            removeFromQueue { $0.url.standardizedFileURL == url.standardizedFileURL }
+        }
+
+        try? FileManager.default.removeItem(at: url)
+        LocalLibraryStorage.pruneEmptyParents(of: url, documentsURL: documentsURL)
+        trackOrder.removeTrack(track.relativePath, folder: LocalTrackOrder.folderKey(for: track))
+        trackOrder.save()
         loadTracksFromDisk()
+    }
+
+    /// Deletes a Documents-relative folder and every file inside it.
+    func deleteFolder(_ relativePath: String) {
+        guard let folderURL = LocalLibraryStorage.resolvedURL(
+            relativePath: relativePath,
+            documentsURL: documentsURL
+        ) else { return }
+
+        if let current = currentTrack, LocalLibraryStorage.isInside(current.url, folderURL: folderURL) {
+            stop()
+        } else {
+            removeFromQueue { LocalLibraryStorage.isInside($0.url, folderURL: folderURL) }
+        }
+
+        try? FileManager.default.removeItem(at: folderURL)
+        LocalLibraryStorage.pruneEmptyParents(of: folderURL, documentsURL: documentsURL)
+        trackOrder.removeFolder(relativePath)
+        trackOrder.save()
+        loadTracksFromDisk()
+    }
+
+    private func removeFromQueue(where shouldRemove: (Track) -> Bool) {
+        guard !queue.isEmpty else { return }
+        let currentURL = currentTrack?.url.standardizedFileURL
+        queue.removeAll(where: shouldRemove)
+        if let currentURL, let idx = queue.firstIndex(where: { $0.url.standardizedFileURL == currentURL }) {
+            queueIndex = idx
+        } else if queue.isEmpty {
+            queueIndex = 0
+        } else {
+            queueIndex = min(queueIndex, queue.count - 1)
+        }
     }
 
     // MARK: - Playback Controls
 
     /// Play a single track, then continue with the remaining tracks in the
-    /// same directory (sorted by filename, starting from the tapped track).
+    /// same directory (in that directory's saved order, starting from the tapped track).
     func play(_ track: Track) {
-        let folderTracks = tracks
-            .filter { $0.folder == track.folder }
-            .sorted { $0.title < $1.title }
+        let folderTracks = tracks(inFolder: LocalTrackOrder.folderKey(for: track))
 
         if folderTracks.count > 1,
-           let startIndex = folderTracks.firstIndex(of: track) {
+           let startIndex = folderTracks.firstIndex(where: { $0.url == track.url }) {
             isShuffled = false
             queue      = Array(folderTracks[startIndex...])
             queueIndex = 0

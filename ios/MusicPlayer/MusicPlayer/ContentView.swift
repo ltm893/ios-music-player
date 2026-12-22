@@ -7,9 +7,15 @@ struct ContentView: View {
     @State private var showCloud     = false
     @State private var showLogin     = false
     @State private var expandedFolders: Set<String> = []
+    @State private var pendingDelete: PendingLibraryDelete?
+    @State private var reorderTarget: ReorderTarget?
+
+    private var library: LocalLibraryRoot {
+        LocalLibraryTree.build(from: vm.tracks, order: vm.trackOrder)
+    }
 
     private var folderTree: [LocalFolderNode] {
-        LocalLibraryTree.build(from: vm.tracks).folders
+        library.folders
     }
 
     var body: some View {
@@ -25,6 +31,9 @@ struct ContentView: View {
                     )
                 } else {
                     List {
+                        ForEach(library.rootTracks) { track in
+                            trackRow(track, indent: 0)
+                        }
                         ForEach(folderTree) { node in
                             folderNodeRow(node, indent: 0)
                             if expandedFolders.contains(node.path) {
@@ -83,6 +92,30 @@ struct ContentView: View {
                     Task { await cloud.sync(localTracks: vm.tracks) }
                 }
             }
+            .sheet(item: $reorderTarget) { target in
+                FolderReorderView(
+                    folderPath: target.path,
+                    folderName: target.name,
+                    vm: vm
+                )
+            }
+            .alert(
+                pendingDelete?.title ?? "Remove from iPhone?",
+                isPresented: Binding(
+                    get: { pendingDelete != nil },
+                    set: { if !$0 { pendingDelete = nil } }
+                ),
+                presenting: pendingDelete
+            ) { item in
+                Button("Delete", role: .destructive) {
+                    confirmDelete(item)
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingDelete = nil
+                }
+            } message: { item in
+                Text(item.message)
+            }
         }
     }
 
@@ -97,18 +130,7 @@ struct ContentView: View {
                 }
                 if !node.directTracks.isEmpty {
                     ForEach(node.directTracks) { track in
-                        TrackRow(
-                            track: track,
-                            isPlaying: vm.isPlaying && vm.currentTrack == track
-                        ) {
-                            if vm.currentTrack == track {
-                                vm.isPlaying ? vm.pause() : vm.resume()
-                            } else {
-                                vm.play(track)
-                            }
-                        }
-                        .padding(.leading, CGFloat((indent + 1) * 16))
-                        .listRowBackground(Color.appBackground)
+                        trackRow(track, indent: indent + 1)
                     }
                 }
             }
@@ -117,7 +139,7 @@ struct ContentView: View {
 
     private func folderNodeRow(_ node: LocalFolderNode, indent: Int) -> some View {
         let isExpanded = expandedFolders.contains(node.path)
-        let isGroupActive = vm.isPlaying && node.allTracks.contains(where: { $0 == vm.currentTrack })
+        let isGroupActive = vm.isPlaying && node.allTracks.contains(where: { $0.url == vm.currentTrack?.url })
         let isPlayActive = isGroupActive && !vm.isShuffled
         let isShuffleActive = isGroupActive && vm.isShuffled
 
@@ -165,6 +187,148 @@ struct ContentView: View {
             }
         }
         .listRowBackground(Color.appBackground)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                pendingDelete = .folder(node)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            if node.directTracks.count > 1 {
+                Button {
+                    reorderTarget = ReorderTarget(path: node.path, name: node.name)
+                } label: {
+                    Label("Reorder Songs", systemImage: "arrow.up.arrow.down")
+                }
+            }
+            Button(role: .destructive) {
+                pendingDelete = .folder(node)
+            } label: {
+                Label("Delete Folder", systemImage: "trash")
+            }
+        }
+    }
+
+    private func trackRow(_ track: Track, indent: Int) -> some View {
+        TrackRow(
+            track: track,
+            isPlaying: vm.isPlaying && vm.currentTrack?.url == track.url
+        ) {
+            if vm.currentTrack?.url == track.url {
+                vm.isPlaying ? vm.pause() : vm.resume()
+            } else {
+                vm.play(track)
+            }
+        }
+        .padding(.leading, CGFloat(indent * 16))
+        .listRowBackground(Color.appBackground)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                pendingDelete = .track(track)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            if vm.tracks(inFolder: LocalTrackOrder.folderKey(for: track)).count > 1 {
+                Button {
+                    let folder = LocalTrackOrder.folderKey(for: track)
+                    reorderTarget = ReorderTarget(
+                        path: folder,
+                        name: folder.isEmpty ? "Songs" : (folder.split(separator: "/").last.map(String.init) ?? folder)
+                    )
+                } label: {
+                    Label("Reorder Songs", systemImage: "arrow.up.arrow.down")
+                }
+            }
+            Button(role: .destructive) {
+                pendingDelete = .track(track)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    private func confirmDelete(_ item: PendingLibraryDelete) {
+        switch item {
+        case .track(let track):
+            vm.deleteTrack(track)
+        case .folder(let node):
+            vm.deleteFolder(node.path)
+            expandedFolders = expandedFolders.filter { path in
+                path != node.path && !path.hasPrefix(node.path + "/")
+            }
+        }
+        pendingDelete = nil
+    }
+}
+
+// MARK: - Reorder
+
+private struct ReorderTarget: Identifiable {
+    let path: String
+    let name: String
+    var id: String { path.isEmpty ? "__root__" : path }
+}
+
+private struct FolderReorderView: View {
+    let folderPath: String
+    let folderName: String
+    @ObservedObject var vm: PlayerViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(vm.tracks(inFolder: folderPath)) { track in
+                    Text(track.title)
+                        .foregroundColor(Color.navyBlue)
+                        .listRowBackground(Color.appBackground)
+                }
+                .onMove { source, destination in
+                    vm.moveTracks(in: folderPath, from: source, to: destination)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground)
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(folderName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.appBackground, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .tint(Color.navyBlue)
+    }
+}
+
+// MARK: - Pending Delete
+
+private enum PendingLibraryDelete {
+    case track(Track)
+    case folder(LocalFolderNode)
+
+    var title: String {
+        switch self {
+        case .track:  return "Delete Song?"
+        case .folder: return "Delete Folder?"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .track(let track):
+            return "“\(track.title)” will be removed from this iPhone."
+        case .folder(let node):
+            let count = node.allTracks.count
+            let songs = count == 1 ? "1 song" : "\(count) songs"
+            return "“\(node.name)” and its \(songs) will be removed from this iPhone."
+        }
     }
 }
 

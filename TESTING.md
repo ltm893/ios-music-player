@@ -98,7 +98,7 @@ Covers path parsing, `isMp3`, `displayTitle`, `musicRelativePath`, and `musicRel
 | `subfolderOrNilEmpty` | Empty string subfolder → `nil` |
 | `subfolderOrNilNonEmpty` | Non-empty subfolder → returns the value |
 
-### LocalLibraryTree (11 tests)
+### LocalLibraryTree (13 tests)
 `LocalLibraryTree.build()` is the core folder-tree logic shared by both the iPhone
 list and CarPlay. These tests cover all branching paths.
 
@@ -115,6 +115,28 @@ list and CarPlay. These tests cover all branching paths.
 | `showsPlayButtonsWithDirectTracks` | Folder with direct tracks shows play buttons |
 | `showsPlayButtonsPureContainer` | Folder with only subfolders, no direct tracks → no play buttons |
 | `mixedRootAndFolderTracks` | Mix of root and subfolder tracks splits correctly |
+| `customFolderOrderOverridesTitleSort` | Saved folder order replaces default title sort |
+
+### LocalTrackOrder (4 tests)
+Per-directory custom song order.
+
+| Test | What it checks |
+|---|---|
+| `defaultOrderIsTitleSort` | No saved order → title A–Z |
+| `savedOrderThenNewTracks` | Saved paths first; new files append by title |
+| `moveReordersDisplayedPaths` | Moving the first song to the end updates saved paths |
+| `pruneAndRemoveFolder` | Missing files and deleted folders are dropped from saved order |
+
+### LocalLibraryStorage (5 tests)
+Path-safe helpers used when deleting local songs and folders.
+
+| Test | What it checks |
+|---|---|
+| `resolvesNestedPath` | `"Jazz/Bebop/song.mp3"` resolves under Documents |
+| `rejectsUnsafePaths` | Empty, `/`, `..`, and `.` segments are rejected |
+| `isInsideFolder` | Folder membership matches descendants and rejects sibling prefixes |
+| `pruneEmptyParentsKeepsDocuments` | Empty parent folders are removed; Documents stays |
+| `pruneStopsAtNonEmptyParent` | Pruning stops when a parent still has files |
 
 ---
 
