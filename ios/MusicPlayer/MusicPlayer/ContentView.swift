@@ -9,9 +9,18 @@ struct ContentView: View {
     @State private var expandedFolders: Set<String> = []
     @State private var pendingDelete: PendingLibraryDelete?
     @State private var reorderTarget: ReorderTarget?
+    @State private var searchText = ""
 
     private var library: LocalLibraryRoot {
         LocalLibraryTree.build(from: vm.tracks, order: vm.trackOrder)
+    }
+
+    private var isSearching: Bool {
+        !LibrarySearch.normalizedQuery(searchText).isEmpty
+    }
+
+    private var searchResults: [Track] {
+        LibrarySearch.localTracks(vm.tracks, query: searchText)
     }
 
     private var folderTree: [LocalFolderNode] {
@@ -29,6 +38,19 @@ struct ContentView: View {
                         systemImage: "music.note",
                         description: Text("Tap the cloud icon to browse and download tracks ☁️")
                     )
+                } else if isSearching {
+                    if searchResults.isEmpty {
+                        ContentUnavailableView.search(text: searchText)
+                    } else {
+                        List {
+                            ForEach(searchResults) { track in
+                                trackRow(track, indent: 0, subtitle: track.folder)
+                            }
+                        }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+                        .background(Color.appBackground)
+                    }
                 } else {
                     List {
                         ForEach(library.rootTracks) { track in
@@ -64,6 +86,7 @@ struct ContentView: View {
             .navigationTitle("Music")
             .tint(Color.navyBlue)
             .background(Color.appBackground)
+            .searchable(text: $searchText, prompt: "Search songs")
             .toolbarBackground(Color.appBackground, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -210,9 +233,10 @@ struct ContentView: View {
         }
     }
 
-    private func trackRow(_ track: Track, indent: Int) -> some View {
+    private func trackRow(_ track: Track, indent: Int, subtitle: String? = nil) -> some View {
         TrackRow(
             track: track,
+            subtitle: subtitle,
             isPlaying: vm.isPlaying && vm.currentTrack?.url == track.url
         ) {
             if vm.currentTrack?.url == track.url {
@@ -336,6 +360,7 @@ private enum PendingLibraryDelete {
 
 private struct TrackRow: View {
     let track: Track
+    var subtitle: String? = nil
     let isPlaying: Bool
     let onTap: () -> Void
 
@@ -345,9 +370,17 @@ private struct TrackRow: View {
                 Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle")
                     .font(.title2)
                     .foregroundColor(Color.navyBlue)
-                Text(track.title)
-                    .foregroundColor(Color.navyBlue)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .foregroundColor(Color.navyBlue)
+                        .lineLimit(1)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundColor(Color.navyBlue.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                }
                 Spacer()
             }
             .padding(.vertical, 6)

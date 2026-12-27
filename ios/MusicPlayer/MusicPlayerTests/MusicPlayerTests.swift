@@ -478,3 +478,48 @@ struct LocalTrackOrderTests {
         #expect(order.paths(for: "Rock") == ["Rock/r.mp3"])
     }
 }
+
+// MARK: - LibrarySearch Tests
+
+@Suite("LibrarySearch")
+struct LibrarySearchTests {
+
+    @Test("blank query matches everything")
+    func blankQueryMatchesEverything() {
+        #expect(LibrarySearch.matches("   ", fields: ["Blue in Green"]))
+        #expect(LibrarySearch.normalizedQuery("  jazz  ") == "jazz")
+    }
+
+    @Test("local search matches title and folder case-insensitively")
+    func localSearchMatchesTitleAndFolder() {
+        let tracks = [
+            makeTrack("Jazz/Blue in Green.mp3"),
+            makeTrack("Rock/Money.mp3"),
+            makeTrack("So What.mp3")
+        ]
+
+        let byTitle = LibrarySearch.localTracks(tracks, query: "blue")
+        #expect(byTitle.map(\.title) == ["Blue in Green"])
+
+        let byFolder = LibrarySearch.localTracks(tracks, query: "JAZZ")
+        #expect(byFolder.map(\.title) == ["Blue in Green"])
+    }
+
+    @Test("cloud search matches title and nested path")
+    func cloudSearchMatchesTitleAndPath() {
+        let files = [
+            CloudFile(key: "Music/Jazz/Bebop/Anthropology.mp3", size: 0),
+            CloudFile(key: "Music/Rock/Money.mp3", size: 0),
+            CloudFile(key: "Music/Jazz/cover.jpg", size: 0)
+        ]
+
+        let byTitle = LibrarySearch.cloudFiles(files, query: "anthropology")
+        #expect(byTitle.map(\.displayTitle) == ["Anthropology"])
+
+        let byFolder = LibrarySearch.cloudFiles(files, query: "bebop")
+        #expect(byFolder.map(\.displayTitle) == ["Anthropology"])
+
+        let noMatch = LibrarySearch.cloudFiles(files, query: "cover")
+        #expect(noMatch.isEmpty)
+    }
+}

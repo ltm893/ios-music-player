@@ -138,6 +138,15 @@ Path-safe helpers used when deleting local songs and folders.
 | `pruneEmptyParentsKeepsDocuments` | Empty parent folders are removed; Documents stays |
 | `pruneStopsAtNonEmptyParent` | Pruning stops when a parent still has files |
 
+### LibrarySearch (3 tests)
+Case-insensitive search across local tracks and cloud files.
+
+| Test | What it checks |
+|---|---|
+| `blankQueryMatchesEverything` | Whitespace-only queries are treated as empty |
+| `localSearchMatchesTitleAndFolder` | Local search matches song title and folder name |
+| `cloudSearchMatchesTitleAndPath` | Cloud search matches title and nested path, and ignores non-MP3s |
+
 ---
 
 ## What is not tested (and why)

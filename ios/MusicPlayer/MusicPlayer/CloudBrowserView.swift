@@ -21,8 +21,26 @@ struct CloudBrowserView: View {
     @State private var loadingKeys: Set<String> = []
     @State private var showSync = false
     @State private var currentLocalTracks: [Track] = []
+    @State private var searchText = ""
+    @State private var allCloudMp3s: [CloudFile] = []
+    @State private var isLoadingCatalog = false
+    @State private var catalogError: String? = nil
+    @State private var downloadingKeys: Set<String> = []
+    @State private var downloadError: String? = nil
 
     private var missingCount: Int { service.syncResult?.missingCount ?? 0 }
+
+    private var isSearching: Bool {
+        !LibrarySearch.normalizedQuery(searchText).isEmpty
+    }
+
+    private var searchResults: [CloudFile] {
+        LibrarySearch.cloudFiles(allCloudMp3s, query: searchText)
+    }
+
+    private var localPaths: Set<String> {
+        Set(currentLocalTracks.map { $0.relativePath.lowercased() })
+    }
 
     var body: some View {
         NavigationStack {
@@ -31,6 +49,8 @@ struct CloudBrowserView: View {
                     ProgressView("Loading…")
                 } else if let error = errorMessage {
                     ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
+                } else if isSearching {
+                    cloudSearchResults
                 } else {
                     List {
                         ForEach(rootFolders) { folder in
@@ -47,6 +67,7 @@ struct CloudBrowserView: View {
             .navigationBarTitleDisplayMode(.inline)
             .tint(Color.navyBlue)
             .background(Color.appBackground)
+            .searchable(text: $searchText, prompt: "Search cloud")
             .toolbarBackground(Color.appBackground, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -91,6 +112,21 @@ struct CloudBrowserView: View {
             .task {
                 currentLocalTracks = localTracks
                 await loadRoot()
+            }
+            .onChange(of: searchText) { _, newValue in
+                guard !LibrarySearch.normalizedQuery(newValue).isEmpty else { return }
+                Task { await loadCatalogIfNeeded() }
+            }
+            .alert(
+                "Download Failed",
+                isPresented: Binding(
+                    get: { downloadError != nil },
+                    set: { if !$0 { downloadError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { downloadError = nil }
+            } message: {
+                Text(downloadError ?? "")
             }
             .sheet(isPresented: $showSync) {
                 SyncView(
@@ -206,6 +242,61 @@ struct CloudBrowserView: View {
         .padding(.leading, indent)
     }
 
+    @ViewBuilder
+    private var cloudSearchResults: some View {
+        if isLoadingCatalog {
+            ProgressView("Searching cloud…")
+        } else if let catalogError {
+            ContentUnavailableView(catalogError, systemImage: "exclamationmark.triangle")
+        } else if searchResults.isEmpty {
+            ContentUnavailableView.search(text: searchText)
+        } else {
+            List {
+                ForEach(searchResults) { file in
+                    cloudSearchRow(file)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground)
+        }
+    }
+
+    private func cloudSearchRow(_ file: CloudFile) -> some View {
+        let isLocal = file.musicRelativePath.map { localPaths.contains($0.lowercased()) } ?? false
+        let isDownloading = downloadingKeys.contains(file.key)
+
+        return HStack(spacing: 10) {
+            Image(systemName: isLocal ? "checkmark.circle.fill" : "music.note")
+                .foregroundColor(isLocal ? .green : Color.navyBlue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.displayTitle)
+                    .font(.body)
+                    .foregroundColor(Color.navyBlue)
+                    .lineLimit(1)
+                if let folder = file.musicRelativeFolder {
+                    Text(folder)
+                        .font(.caption)
+                        .foregroundColor(Color.navyBlue.opacity(0.6))
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            if isDownloading {
+                ProgressView()
+            } else if !isLocal {
+                Button {
+                    Task { await downloadSearchResult(file) }
+                } label: {
+                    Image(systemName: "icloud.and.arrow.down")
+                        .foregroundColor(Color.navyBlue)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 2)
+        .listRowBackground(Color.appBackground)
+    }
+
     // MARK: - Data Actions
 
     private func loadRoot() async {
@@ -241,5 +332,29 @@ struct CloudBrowserView: View {
             contents[folder.key] = FolderContent(subFolders: [], files: [])
         }
         loadingKeys.remove(folder.key)
+    }
+
+    private func loadCatalogIfNeeded() async {
+        guard allCloudMp3s.isEmpty, !isLoadingCatalog else { return }
+        isLoadingCatalog = true
+        catalogError = nil
+        do {
+            allCloudMp3s = try await service.listAllMp3s()
+        } catch {
+            catalogError = error.localizedDescription
+        }
+        isLoadingCatalog = false
+    }
+
+    private func downloadSearchResult(_ file: CloudFile) async {
+        downloadingKeys.insert(file.key)
+        do {
+            let url = try await service.downloadTrack(file, subfolder: file.musicRelativeFolder)
+            onDownloaded(url)
+            currentLocalTracks.append(Track(url: url))
+        } catch {
+            downloadError = error.localizedDescription
+        }
+        downloadingKeys.remove(file.key)
     }
 }

@@ -329,6 +329,10 @@ class CloudService: ObservableObject {
         }
     }
 
+    func listAllMp3s(under prefix: String = "Music/") async throws -> [CloudFile] {
+        try await fetchAllMp3s(under: prefix)
+    }
+
     private func fetchAllMp3s(under prefix: String) async throws -> [CloudFile] {
         let result = try await listFiles(prefix: prefix)
         var mp3s   = result.files.filter(\.isMp3)
