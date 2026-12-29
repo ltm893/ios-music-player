@@ -1,6 +1,6 @@
 # ios-music-player
 
-iOS music player for MP3s in your app Documents folder, with optional **cloud download** from a private S3-backed API (Cognito auth + presigned URLs). This repo is the client only. It expects outputs from a deployed **aws-cdk-dropbox** stack (API Gateway + Cognito + bucket).
+iOS music player for MP3s in your app Documents folder, with optional **cloud download** from a private S3-backed API (Cognito auth + presigned URLs). This repo is the client only. It expects outputs from a deployed [aws-cdk-dropbox](https://github.com/ltm893/aws-cdk-dropbox) stack (API Gateway + Cognito + bucket). The family map is in [aws-cdk-cognito-s3-base](https://github.com/ltm893/aws-cdk-cognito-s3-base#repo-family).
 
 ## Requirements
 

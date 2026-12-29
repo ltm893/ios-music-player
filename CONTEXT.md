@@ -3,20 +3,14 @@
 # Last updated: 2026-05-05
 
 ## What this repo is
-Standalone iOS music player — add-on for aws-cdk-cognito-s3-base.
-Streams and downloads MP3s from a private S3 bucket via the aws-cdk-dropbox API.
-No CDK backend of its own — consumes aws-cdk-dropbox's API directly.
+Standalone iOS music player — add-on for [aws-cdk-cognito-s3-base](https://github.com/ltm893/aws-cdk-cognito-s3-base).
+Streams and downloads MP3s from a private S3 bucket via the [aws-cdk-dropbox](https://github.com/ltm893/aws-cdk-dropbox) API.
+No CDK backend of its own — consumes the aws-cdk-dropbox API directly.
 
 ## Status: ✅ Working on iPhone
 
 ## Part of the add-on family
-| Repo | Status | Description |
-|------|--------|-------------|
-| `aws-cdk-cognito-s3-base` | ✅ | Base: Cognito + S3 |
-| `aws-cdk-dropbox` | ✅ Deployed + verified | Private file manager — provides the API |
-| `aws-cdk-calendar` | ✅ Deployed + verified | Calendar CRUD |
-| `ios-music-player` | ✅ Working | iOS music player — this repo |
-| `mileage-expense-tracker` | ✅ | MET iOS app |
+Full map: [aws-cdk-cognito-s3-base](https://github.com/ltm893/aws-cdk-cognito-s3-base#repo-family). This repo plays files from the Dropbox API.
 
 ## Architecture
 - Raw URLSession + Cognito SRP — no Amplify SDK
